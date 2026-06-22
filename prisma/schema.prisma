@@ -1,0 +1,66 @@
+// CitiFuel AI Caller — data model
+//
+// Local dev uses SQLite (zero config). To deploy on Postgres:
+//   1. set provider = "postgresql"
+//   2. set DATABASE_URL to your Postgres connection string
+//   3. run `npx prisma migrate deploy`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Call {
+  id           String   @id @default(cuid())
+  // Lead details
+  name         String?
+  company      String?
+  email        String?
+  phone        String // normalized E.164
+  assistantKey String // pre_sales_en | reminder_en | reminder_ru | collection_en | collection_ru | sales_uz
+
+  // Vapi linkage
+  vapiCallId String? @unique
+
+  // Lifecycle
+  status      String    @default("queued") // queued | ringing | in-progress | completed | failed
+  startedAt   DateTime?
+  endedAt     DateTime?
+  durationSec Int?
+
+  // Results
+  recordingUrl String?
+  transcript   String? // full text transcript
+  summary      String?
+  outcome      String? // booked | interested | not-interested | no-answer | voicemail | failed | unknown
+  endedReason  String?
+  cost         Float?
+
+  // AI post-call analysis (from Vapi analysisPlan)
+  interested       Boolean? // did the lead show interest?
+  interestLevel    String? // high | medium | low
+  conclusion       String? // one-line AI verdict in the conversation language
+  nextStep         String? // recommended next action
+  successScore     Int? // 1..10 success evaluation
+  structuredData   String? // raw structuredData JSON (full fidelity)
+  liveMessages     String? // JSON array of live conversation turns (during the call)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+// Do-Not-Call list. The start route blocks any number listed here.
+// In production this can be backed by / synced from the shared MCP service DB.
+model DoNotCall {
+  id        String   @id @default(cuid())
+  phone     String   @unique // normalized E.164
+  reason    String?
+  createdAt DateTime @default(now())
+}
